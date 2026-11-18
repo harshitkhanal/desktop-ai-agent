@@ -29,64 +29,58 @@ def run_tool(call):
     else:
         return str(tool_rtn),None
 
-def run_agent(max_steps = 7):
+class Agent:
+
+    def __init__(self,max_steps=7):
+        self.max_steps = max_steps
+        self.messages = [{"role":"system","content":SYSTEM_PROMPT}]
+
+    def run(self,question):
+        self.messages.append({"role":"user","content":question})
+        prev = None 
+
+        for step in range(self.max_steps):
+            reply= ask(self.messages)
+            print(reply)
+            parsed = extract_json(reply)
+            if parsed is None: 
+                self.messages.append({"role":"user","content":"Your reply had no valid JSON object. Kindly reply again with a valid format"})
+                continue
+            
+            self.messages.append({"role":"assistant","content":json.dumps(parsed,ensure_ascii=False)})
+            if parsed == prev:
+                self.messages.append({"role":"user","content":"You have already called this tool. Dont run the tool again ,instead try something different or give a final answer from the information you have collected or just say you couldnt"})
+                continue 
+
+            
+            prev = parsed
+            
+            if "final" in parsed: 
+                return parsed["final"]
+            print(f"Calling {parsed["tool"]} tool...\n")
+            
+            
+            try:
+                tool_msg,next_start = run_tool(parsed)
+                if parsed["tool"] =="read_file":
+                    if next_start is not None:
+                        tool_msg += (
+                            f"\n\n[Note: File reading was truncated. "
+                            f"To read the next chunk, call 'read_file' again with "
+                            f"'path': '{parsed['args']['path']}' and 'start': {next_start}.]"
+                        )
+                    else: 
+                        tool_msg += "\n[STATUS: Reached the end of the file.]"
+                self.messages.append({"role":"user","content":tool_msg})
+            except BadCall as e : 
+                print(str(e))
+                self.messages.append({"role":"user","content":str(e)})
+            except ToolError as e : 
+                print(str(e))
+                self.messages.append({"role":"user","content":str(e)})
+        return f"No final answer was recieved from the model. Used Steps: {self.max_steps}"
     
-    is_tool = False
-    prev = None
-    for step in range(max_steps):
-        reply= ask(messages)
-        print(reply)
-        parsed = extract_json(reply)
-        if parsed is None: 
-            messages.append({"role":"user","content":"Your reply had no valid JSON object. Kindly reply again with a valid format"})
-            continue
-        
-        messages.append({"role":"assistant","content":json.dumps(parsed,ensure_ascii=False)})
-        if parsed == prev:
-            messages.append({"role":"user","content":"You have already called this tool. Dont run the tool again ,instead try something different or give a final answer from the information you have collected or just say you couldnt"})
-            continue 
 
-        
-        prev = parsed
-        
-        if "final" in parsed: 
-            return parsed["final"]
-        print(f"Calling {parsed["tool"]} tool...\n")
-        
-        
-        try:
-            tool_msg,next_start = run_tool(parsed)
-            if parsed["tool"] =="read_file":
-                if next_start is not None:
-                    tool_msg += (
-                        f"\n\n[Note: File reading was truncated. "
-                        f"To read the next chunk, call 'read_file' again with "
-                        f"'path': '{parsed['args']['path']}' and 'start': {next_start}.]"
-                    )
-                else: 
-                    tool_msg += "\n[STATUS: Reached the end of the file.]"
-            messages.append({"role":"user","content":tool_msg})
-        except BadCall as e : 
-            print(str(e))
-            messages.append({"role":"user","content":str(e)})
-        except ToolError as e : 
-            print(str(e))
-            messages.append({"role":"user","content":str(e)})
-
-    return f"No final answer was recieved from the model. Used Steps: {max_steps}"
-    
-msg = ""
-sys_prompt = {"role":"system","content":SYSTEM_PROMPT}
-
-messages = [sys_prompt]
-while True:
-    question = input(">> ")
-    if question == "/bye":
-        print("Good Bye!")
-        break 
-    messages.append({"role":"user","content":question})
-    print()
-    print(run_agent())
 
 
 
