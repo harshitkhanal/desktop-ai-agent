@@ -1,11 +1,9 @@
-from time import time
-from tools import * 
-from dispatcher import TOOLS
+import json
 import inspect
-from response import ask
+from tools import ToolError,read_file_helper
+from dispatcher import TOOLS
 from sys_prompt import SYSTEM_PROMPT
 from parsing import extract_json
-import json
 
 class BadCall(Exception):
     pass
@@ -31,7 +29,8 @@ def run_tool(call):
 
 class Agent:
 
-    def __init__(self,max_steps=7):
+    def __init__(self,model,max_steps=7):
+        self.model = model
         self.max_steps = max_steps
         self.messages = [{"role":"system","content":SYSTEM_PROMPT}]
 
@@ -40,7 +39,7 @@ class Agent:
         prev = None 
 
         for step in range(self.max_steps):
-            reply= ask(self.messages)
+            reply= self.model.ask(self.messages)
             print(reply)
             parsed = extract_json(reply)
             if parsed is None: 
@@ -80,6 +79,10 @@ class Agent:
                 self.messages.append({"role":"user","content":str(e)})
         return f"No final answer was recieved from the model. Used Steps: {self.max_steps}"
     
+    def reset(self):
+        self.messages = [
+            {"role":"system","content":SYSTEM_PROMPT}
+        ]
 
 
 
